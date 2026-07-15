@@ -1,164 +1,158 @@
 # Shorts Bot
 
-Automated pipeline that turns a long YouTube video into 6–7 viral-ready Shorts with AI-selected moments, burned-in karaoke subtitles, and automatic upload to your channel.
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Whisper](https://img.shields.io/badge/Whisper-transcription-412991)](https://github.com/openai/whisper)
+[![Gemini](https://img.shields.io/badge/Gemini-clip%20selection-8E75B2?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
+[![YouTube](https://img.shields.io/badge/YouTube-Data%20API-FF0000?logo=youtube&logoColor=white)](https://developers.google.com/youtube/v3)
 
-## What it does
+Turn a long YouTube video into six or seven vertical Shorts with AI-selected moments, burned-in karaoke subtitles, and optional automatic upload.
 
-1. **Download** — Fetches the video (max 1080p) and extracts audio via `yt-dlp`
-2. **Transcribe** — Runs OpenAI Whisper (base model) with stable segment timestamps
-3. **Analyze** — Sends the transcript to Gemini 1.5 Flash to pick the 6–7 funniest/most viral 20–30s moments
-4. **Clip & subtitle** — Cuts segments, center-crops to 9:16 (1080×1920), adds fade in/out, burns ASS karaoke subtitles with ffmpeg
-5. **Upload** — Publishes each clip to YouTube via Data API v3 (OAuth 2.0)
+## Pipeline
+
+```text
+YouTube URL
+    ↓ yt-dlp
+Video + audio
+    ↓ OpenAI Whisper
+Timestamped transcript
+    ↓ Gemini
+6–7 candidate moments
+    ↓ MoviePy + FFmpeg
+9:16 clips with ASS subtitles
+    ↓ YouTube Data API
+Uploaded Shorts
+```
+
+## Features
+
+- Downloads source video and audio with `yt-dlp`
+- Transcribes locally with the OpenAI Whisper base model
+- Uses Gemini to identify 20–30 second moments and generate titles
+- Center-crops video to 1080×1920 with short fades
+- Generates and burns karaoke-style ASS subtitles
+- Uploads through YouTube OAuth 2.0 with configurable privacy
+- Saves unfinished upload metadata if YouTube quota is exhausted
+- Supports clip generation without uploading through `--skip-upload`
 
 ## Requirements
 
-- Python 3.10+
-- [ffmpeg](https://ffmpeg.org/) (required by moviepy, Whisper, and subtitle burning)
-- Google Cloud project with **YouTube Data API v3** enabled
-- Gemini API key
+- Python 3.10 or later
+- FFmpeg available on the system path
+- A Gemini API key
+- For uploads: a Google Cloud project with YouTube Data API v3 enabled
+- For uploads: an OAuth client of type **Desktop app**
 
-## Install
+Whisper is compute-intensive. A GPU-enabled PyTorch installation can significantly improve transcription speed for long videos.
 
-### 1. Clone / enter the project
-
-```bash
-cd ~/shorts-bot
-```
-
-### 2. Create a virtual environment
+## Installation
 
 ```bash
+git clone https://github.com/anant-x/shorts-bot.git
+cd shorts-bot
+
 python3 -m venv .venv
 source .venv/bin/activate
-```
-
-### 3. Install Python dependencies
-
-```bash
 pip install -r requirements.txt
 ```
 
-### 4. Install ffmpeg
-
-**macOS:**
+Install FFmpeg if needed:
 
 ```bash
+# macOS
 brew install ffmpeg
+
+# Ubuntu/Debian
+sudo apt-get update && sudo apt-get install -y ffmpeg
 ```
 
-**Ubuntu/Debian:**
+## Configuration
 
-```bash
-sudo apt update && sudo apt install ffmpeg
+Create `.env` in the repository root:
+
+```dotenv
+GEMINI_API_KEY=your_gemini_api_key
+YOUTUBE_CLIENT_SECRET_PATH=./client_secret.json
+UPLOAD_PRIVACY=private
+WHISPER_MODEL=base
+WHISPER_WORD_TIMESTAMPS=false
+OUTPUT_DIR=./output
+DOWNLOADS_DIR=./downloads
 ```
 
-**Windows:**
+| Variable | Required | Default | Purpose |
+| --- | --- | --- | --- |
+| `GEMINI_API_KEY` | Yes | — | Selects and describes candidate clips |
+| `YOUTUBE_CLIENT_SECRET_PATH` | For uploads | `./client_secret.json` | Desktop OAuth client file |
+| `UPLOAD_PRIVACY` | No | `public` | `public`, `unlisted`, or `private` |
+| `WHISPER_MODEL` | No | `base` | Whisper model size |
+| `WHISPER_WORD_TIMESTAMPS` | No | `false` | Enables more precise word-level subtitle timing |
+| `OUTPUT_DIR` | No | `./output` | Final clips and resume metadata |
+| `DOWNLOADS_DIR` | No | `./downloads` | Source video, audio, and transcript cache |
 
-Download from [ffmpeg.org](https://ffmpeg.org/download.html) and add to PATH.
+For safer testing, start with `UPLOAD_PRIVACY=private`.
 
-## Google Cloud setup (YouTube upload)
+## YouTube OAuth Setup
 
-1. Go to [Google Cloud Console](https://console.cloud.google.com/)
-2. Create a project (or select an existing one)
-3. Enable **YouTube Data API v3**: APIs & Services → Library → search "YouTube Data API v3" → Enable
-4. Configure OAuth consent screen: APIs & Services → OAuth consent screen → External → add your email as a test user
-5. Create credentials: APIs & Services → Credentials → Create Credentials → **OAuth client ID** → Application type: **Desktop app**
-6. Download the JSON file and save it as `client_secret.json` in the project root (or anywhere; set the path in `.env`)
+1. Enable **YouTube Data API v3** in Google Cloud Console.
+2. Configure the OAuth consent screen and add your account as a test user if required.
+3. Create an OAuth client of type **Desktop app**.
+4. Download the client file as `client_secret.json`, or update `YOUTUBE_CLIENT_SECRET_PATH`.
+5. Run an upload. The local browser flow creates `token.json` for future runs.
 
-## Environment variables
-
-Copy the example file and fill in your keys:
-
-```bash
-cp .env.example .env
-```
-
-Edit `.env`:
-
-| Variable | Description |
-|---|---|
-| `GEMINI_API_KEY` | API key from [Google AI Studio](https://aistudio.google.com/app/apikey) |
-| `YOUTUBE_CLIENT_SECRET_PATH` | Path to your OAuth `client_secret.json` |
-| `UPLOAD_PRIVACY` | `public`, `unlisted`, or `private` (default: `public`) |
-| `WHISPER_MODEL` | Whisper model size (default: `base`) |
-| `WHISPER_WORD_TIMESTAMPS` | Set to `true` for precise word timing; leave `false` if you hit OpenMP/libomp errors |
-| `OUTPUT_DIR` | Final clips directory (default: `./output`) |
-| `DOWNLOADS_DIR` | Temp downloads directory (default: `./downloads`) |
-
-## First-run OAuth
-
-The first time you upload, the script opens your browser for Google OAuth consent:
-
-1. Sign in with the Google account that owns your YouTube channel
-2. Grant permission to upload videos
-3. A `token.json` file is saved in the project root — subsequent runs reuse it automatically
-
-If `token.json` expires, the script refreshes it silently. Delete `token.json` to force re-authentication.
+If the refresh token becomes invalid, delete `token.json` and authenticate again.
 
 ## Usage
 
 ```bash
-# Full pipeline (download → transcribe → analyze → clip → upload)
+# Full pipeline: download, transcribe, analyze, render, and upload
 python main.py "https://www.youtube.com/watch?v=VIDEO_ID"
 
-# Or run interactively (prompts for URL)
+# Prompt for a URL interactively
 python main.py
 
-# Generate clips without uploading (useful for testing)
+# Generate local clips without uploading
 python main.py "https://www.youtube.com/watch?v=VIDEO_ID" --skip-upload
 ```
 
-### Expected output
+Finished clips are written to `output/`. Temporary downloads and transcript caches are written to `downloads/`.
 
-```
-[1/5] Downloading video...
-[2/5] Transcribing audio...
-[3/5] Analyzing for best clips...
-[4/5] Cutting & adding subtitles...
-[5/5] Uploading to YouTube...
+## Project Structure
 
-✅ Done! 7 Shorts uploaded.
-
-================================================================================
-#    Title                               Duration   YouTube URL
---------------------------------------------------------------------------------
-1    When he said THAT 😂                 24.5s      https://www.youtube.com/shorts/abc123
-...
-================================================================================
+```text
+.
+├── main.py            # CLI and pipeline orchestration
+├── config.py          # Environment configuration
+├── downloader.py      # yt-dlp video and audio download
+├── transcriber.py     # Whisper transcription and cache
+├── analyzer.py        # Gemini moment selection and validation
+├── clipper.py         # Video cutting and 9:16 conversion
+├── subtitler.py       # ASS subtitle generation and FFmpeg burn-in
+├── uploader.py        # YouTube OAuth and resumable upload
+└── requirements.txt   # Python dependencies
 ```
 
-## Project structure
+## YouTube Quota
 
-```
-shorts-bot/
-├── main.py           # CLI entry point & pipeline orchestration
-├── downloader.py     # yt-dlp video + audio download
-├── transcriber.py    # Whisper transcription with JSON cache
-├── analyzer.py       # Gemini clip selection & validation
-├── clipper.py        # moviepy cut + 9:16 crop + fade
-├── subtitler.py      # ASS karaoke subtitles + ffmpeg burn-in
-├── uploader.py       # YouTube OAuth + upload
-├── config.py         # Environment config
-├── .env.example      # Template for secrets
-├── requirements.txt
-├── downloads/        # Temp files (gitignored)
-└── output/           # Final clips (gitignored)
-```
-
-## Quota limits
-
-YouTube Data API has a daily upload quota (~6 uploads/day on free tier). If quota is exceeded mid-run, remaining clips are saved to `output/remaining_clips.json` with instructions to resume later.
+YouTube uploads are expensive in API quota units. A typical default daily quota may allow roughly six uploads before the API returns `quotaExceeded`. If that happens, remaining items are saved to `output/remaining_clips.json`.
 
 ## Troubleshooting
 
-| Issue | Fix |
-|---|---|
-| `client_secret.json` not found | Download from Google Cloud Console, set path in `.env` |
-| ffmpeg not found | Install ffmpeg and ensure it's on your PATH |
-| Whisper slow on CPU | Expected; use a shorter video or a GPU-enabled PyTorch build |
-| Gemini returns invalid JSON | Re-run; the analyzer validates and will show the raw response on failure |
-| Upload 403 quotaExceeded | Wait 24h or request quota increase in Google Cloud Console |
+| Problem | Suggested fix |
+| --- | --- |
+| FFmpeg is not found | Install FFmpeg and confirm `ffmpeg -version` works |
+| Whisper is slow | Use a shorter source, a smaller model, or GPU-enabled PyTorch |
+| Gemini returns invalid JSON | Retry; the analyzer validates the model response |
+| OAuth client is rejected | Confirm the client type is Desktop app |
+| Upload returns `quotaExceeded` | Wait for quota reset or request a larger quota |
+| Word timestamps cause native-library errors | Set `WHISPER_WORD_TIMESTAMPS=false` |
+
+## Security and Content Notes
+
+- Never commit `.env`, `client_secret.json`, or `token.json`.
+- Review source-video rights and YouTube reuse policies before publishing clips.
+- AI-selected titles and moments should be reviewed before public upload.
+- Keep OAuth scopes and API keys limited to the intended project.
 
 ## License
 
-MIT
+No license file is currently included. Until one is added, the repository remains all rights reserved by its owner.
