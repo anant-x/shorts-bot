@@ -1,10 +1,5 @@
 # Shorts Bot
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Whisper](https://img.shields.io/badge/Whisper-transcription-412991)](https://github.com/openai/whisper)
-[![Gemini](https://img.shields.io/badge/Gemini-clip%20selection-8E75B2?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
-[![YouTube](https://img.shields.io/badge/YouTube-Data%20API-FF0000?logo=youtube&logoColor=white)](https://developers.google.com/youtube/v3)
-
 Turn a long YouTube video into six or seven vertical Shorts with AI-selected moments, burned-in karaoke subtitles, and optional automatic upload.
 
 ## Pipeline
@@ -102,6 +97,8 @@ For safer testing, start with `UPLOAD_PRIVACY=private`.
 If the refresh token becomes invalid, delete `token.json` and authenticate again.
 
 ## Usage
+
+For your first run, use `--skip-upload` with a video you own or have permission to repurpose. Preview the clips in `output/` before setting up YouTube OAuth. Use `UPLOAD_PRIVACY=private` for the first upload test.
 
 ```bash
 # Full pipeline: download, transcribe, analyze, render, and upload
