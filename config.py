@@ -40,14 +40,18 @@ def ensure_dirs() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def validate_config() -> None:
+def validate_config(*, require_upload: bool = True) -> None:
     """Validate required configuration before running the pipeline."""
     if not GEMINI_API_KEY:
         raise ValueError(
             "GEMINI_API_KEY is not set. Add it to your .env file."
         )
+    if not require_upload:
+        return
+    if UPLOAD_PRIVACY not in {"public", "unlisted", "private"}:
+        raise ValueError("UPLOAD_PRIVACY must be public, unlisted, or private.")
     secret_path = Path(YOUTUBE_CLIENT_SECRET_PATH)
-    if not secret_path.exists():
+    if not secret_path.is_file() and not TOKEN_PATH.is_file():
         raise FileNotFoundError(
             f"YouTube client secret not found at {secret_path}. "
             "Download client_secret.json from Google Cloud Console and set "

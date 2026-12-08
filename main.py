@@ -44,7 +44,7 @@ def _load_config_validator():
     return validate_config
 
 
-def _load_pipeline_dependencies() -> dict:
+def _load_pipeline_dependencies(*, include_upload: bool = True) -> dict:
     """Load heavy pipeline modules only when the pipeline actually runs."""
     try:
         from analyzer import analyze_transcript
@@ -53,7 +53,8 @@ def _load_pipeline_dependencies() -> dict:
         from downloader import download_video
         from subtitler import add_subtitles
         from transcriber import _words_cache_path, transcribe_audio
-        from uploader import upload_clips
+        if include_upload:
+            from uploader import upload_clips
     except ModuleNotFoundError as exc:
         raise _missing_dependency_error(exc.name or "unknown") from exc
 
@@ -64,7 +65,7 @@ def _load_pipeline_dependencies() -> dict:
         "download_video": download_video,
         "ensure_dirs": ensure_dirs,
         "transcribe_audio": transcribe_audio,
-        "upload_clips": upload_clips,
+        "upload_clips": upload_clips if include_upload else None,
         "words_cache_path": _words_cache_path,
     }
 
@@ -77,7 +78,7 @@ def run_pipeline(url: str, skip_upload: bool = False) -> None:
         url: YouTube video URL.
         skip_upload: If True, skip the YouTube upload step (useful for testing).
     """
-    deps = _load_pipeline_dependencies()
+    deps = _load_pipeline_dependencies(include_upload=not skip_upload)
     deps["ensure_dirs"]()
 
     print("[1/5] Downloading video...")
@@ -162,9 +163,8 @@ def main() -> None:
         sys.exit(1)
 
     try:
-        if not args.skip_upload:
-            validate_config = _load_config_validator()
-            validate_config()
+        validate_config = _load_config_validator()
+        validate_config(require_upload=not args.skip_upload)
         run_pipeline(url, skip_upload=args.skip_upload)
     except (ValueError, FileNotFoundError, RuntimeError) as exc:
         print(f"\n❌ Error: {exc}")
